@@ -97,16 +97,32 @@ commit;
 -- - Never store the recovery passphrase or derived key in Supabase.
 
 
--- Idempotent restore support (REVIEW ONLY; requires schema and policy audit).
--- Stable source keys let repeated restores skip rows already restored from the same
--- original message. Existing messages are not updated or deleted.
-alter table public.messages
-  add column if not exists backup_owner_id uuid,
-  add column if not exists backup_source_key text;
+-- Safe restore archive: do not insert client-supplied history into live messages.
+-- A client backup cannot prove that a row originally came from the other participant.
+-- Keep restored rows in an account-private archive until trusted provenance is available.
+create table if not exists public.chat_backup_messages (
+  id uuid primary key default gen_random_uuid(),
+  owner_id uuid not null references auth.users(id) on delete cascade,
+  source_key text not null,
+  original_message_id text not null,
+  sender_id uuid not null,
+  receiver_id uuid not null,
+  content text not null,
+  original_created_at timestamptz not null,
+  restored_at timestamptz not null default now(),
+  unique (owner_id, source_key),
+  check (sender_id <> receiver_id),
+  check (owner_id = sender_id or owner_id = receiver_id)
+);
 
-create unique index if not exists messages_backup_source_unique
-  on public.messages (backup_owner_id, backup_source_key)
-  where backup_owner_id is not null and backup_source_key is not null;
+alter table public.chat_backup_messages enable row level security;
+drop policy if exists "Retag users read own restored archive" on public.chat_backup_messages;
+create policy "Retag users read own restored archive"
+on public.chat_backup_messages for select to authenticated
+using (owner_id = auth.uid());
+
+revoke all on public.chat_backup_messages from public, anon, authenticated;
+grant select on public.chat_backup_messages to authenticated;
 
 create or replace function public.retag_restore_chat_backup_messages(p_messages jsonb)
 returns jsonb
@@ -161,13 +177,11 @@ begin
       raise exception 'Backup contains an invalid self-conversation message';
     end if;
 
-    insert into public.messages
-      (sender_id, receiver_id, content, created_at, backup_owner_id, backup_source_key)
+    insert into public.chat_backup_messages
+      (owner_id, source_key, original_message_id, sender_id, receiver_id, content, original_created_at)
     values
-      (v_sender, v_receiver, v_content, v_created_at, v_owner, v_source_key)
-    on conflict (backup_owner_id, backup_source_key)
-      where backup_owner_id is not null and backup_source_key is not null
-      do nothing;
+      (v_owner, v_source_key, v_item->>'id', v_sender, v_receiver, v_content, v_created_at)
+    on conflict (owner_id, source_key) do nothing;
 
     if found then
       v_inserted := v_inserted + 1;
@@ -178,7 +192,7 @@ begin
 
   return jsonb_build_object(
     'received', v_total,
-    'inserted', v_inserted,
+    'archived', v_inserted,
     'already_present', v_skipped
   );
 end;
