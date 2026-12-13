@@ -79,3 +79,11 @@ This document describes prepared preview work only. It is not a production-readi
 - Restore now targets a separate per-account `chat_backup_messages` archive table with owner-only read policy and a stable unique source key. The RPC checks the signed-in user is a participant in every row and inserts only into the private archive.
 - Repeated restores skip rows already archived. Live messages are never updated or deleted, and no archived row is presented as a new live message.
 - This is an archive restore prototype, not yet restoration into active chat threads. The SQL is still review-only and unexecuted; actual schema, function ownership/grants, and all policies require audit before applying.
+
+
+## Backup prototype hardening and attachment boundary
+- Fixed the anonymous DO-block dollar-quote delimiter in `chat_backups_setup.sql`; the previous delimiter was malformed.
+- Hardened the archive restore RPC to reject a null/non-array payload, payloads over 50 MiB, batches over 20,000 rows, and individual message content over 1 MiB.
+- Updated `backup_preview.html` labels so opening a backup is clearly a preview step, and added a stable secondary ID sort to paginated export to avoid page-boundary ambiguity when timestamps tie.
+- Added attachment-backup requirements to `CHAT_BACKUP_RESTORE_PLAN.md`. Attachment bytes remain out of scope until the private Storage policies and an owner-private archive design are fully audited.
+- JavaScript syntax check passed for the backup preview. These are branch-only edits; no SQL was executed and no live Supabase settings or data were changed.
