@@ -95,3 +95,97 @@ commit;
 -- - Restore must be idempotent and merge by stable source identifiers; do not blindly duplicate rows.
 -- - Encrypt backup content client-side with a passphrase-derived key (PBKDF2 + AES-GCM).
 -- - Never store the recovery passphrase or derived key in Supabase.
+
+
+-- Idempotent restore support (REVIEW ONLY; requires schema and policy audit).
+-- Stable source keys let repeated restores skip rows already restored from the same
+-- original message. Existing messages are not updated or deleted.
+alter table public.messages
+  add column if not exists backup_owner_id uuid,
+  add column if not exists backup_source_key text;
+
+create unique index if not exists messages_backup_source_unique
+  on public.messages (backup_owner_id, backup_source_key)
+  where backup_owner_id is not null and backup_source_key is not null;
+
+create or replace function public.retag_restore_chat_backup_messages(p_messages jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = pg_catalog, public
+as $function$
+declare
+  v_owner uuid := auth.uid();
+  v_item jsonb;
+  v_sender uuid;
+  v_receiver uuid;
+  v_content text;
+  v_created_at timestamptz;
+  v_source_key text;
+  v_inserted integer := 0;
+  v_skipped integer := 0;
+  v_total integer := 0;
+begin
+  if v_owner is null then
+    raise exception 'Authentication required';
+  end if;
+  if jsonb_typeof(p_messages) <> 'array' then
+    raise exception 'Backup messages must be a JSON array';
+  end if;
+  if jsonb_array_length(p_messages) > 20000 then
+    raise exception 'Restore batch exceeds 20,000 messages';
+  end if;
+
+  for v_item in select value from jsonb_array_elements(p_messages)
+  loop
+    v_total := v_total + 1;
+    if jsonb_typeof(v_item) <> 'object'
+       or coalesce(v_item->>'id','') !~ '^[0-9]{1,20}$'
+       or coalesce(v_item->>'sender_id','') = ''
+       or coalesce(v_item->>'receiver_id','') = ''
+       or coalesce(v_item->>'created_at','') = ''
+       or coalesce(v_item->>'content','') = '' then
+      raise exception 'Backup contains an invalid or incomplete message';
+    end if;
+
+    v_sender := (v_item->>'sender_id')::uuid;
+    v_receiver := (v_item->>'receiver_id')::uuid;
+    v_content := v_item->>'content';
+    v_created_at := (v_item->>'created_at')::timestamptz;
+    v_source_key := 'msg:' || (v_item->>'id');
+
+    if v_owner <> v_sender and v_owner <> v_receiver then
+      raise exception 'Backup contains a message outside the signed-in user conversations';
+    end if;
+    if v_sender = v_receiver then
+      raise exception 'Backup contains an invalid self-conversation message';
+    end if;
+
+    insert into public.messages
+      (sender_id, receiver_id, content, created_at, backup_owner_id, backup_source_key)
+    values
+      (v_sender, v_receiver, v_content, v_created_at, v_owner, v_source_key)
+    on conflict (backup_owner_id, backup_source_key)
+      where backup_owner_id is not null and backup_source_key is not null
+      do nothing;
+
+    if found then
+      v_inserted := v_inserted + 1;
+    else
+      v_skipped := v_skipped + 1;
+    end if;
+  end loop;
+
+  return jsonb_build_object(
+    'received', v_total,
+    'inserted', v_inserted,
+    'already_present', v_skipped
+  );
+end;
+$function$;
+
+-- SECURITY DEFINER is used because restoring a conversation also recreates the
+-- other participant's original sent rows. The function validates every participant
+-- against auth.uid(), inserts only (never updates/deletes), and has a fixed search_path.
+revoke all on function public.retag_restore_chat_backup_messages(jsonb) from public, anon;
+grant execute on function public.retag_restore_chat_backup_messages(jsonb) to authenticated;
