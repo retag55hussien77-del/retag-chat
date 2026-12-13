@@ -64,3 +64,11 @@ This document describes prepared preview work only. It is not a production-readi
 - Export is paginated and refuses to create a backup at the prototype's 20,000-message cap rather than silently producing an incomplete archive.
 - The prototype is text-only: attachments are not included. Decrypt currently previews archived messages; it does not insert them into live chats. The login-time optional restore prompt and Settings restore entry are not implemented yet.
 - It depends on the review-only SQL migration `chat_backups_setup.sql`; no live migration, Supabase settings, or user data were changed. Test with two accounts and inspect all effective policies before applying anything.
+
+
+## Optional restore flow prototype
+- Updated `backup_preview.html`: if the signed-in account has one or more backup metadata rows, it offers optional restore of the newest backup and a **Not now** action. With no backup row, no restore offer appears. The user can still open older backups from the list.
+- After successful local decryption and owner validation, the user may explicitly call the restore RPC. The UI reports inserted vs already-present messages.
+- Extended `chat_backups_setup.sql` with restore provenance columns, a partial unique index, and a guarded SECURITY DEFINER RPC. It validates that every restored message belongs to a conversation involving the authenticated user and inserts only; stable provenance keys make repeated restore idempotent.
+- Important: this is a review-only migration and has NOT been executed. SECURITY DEFINER needs careful independent review against actual schema, function ownership, grants, and every effective policy. No live Supabase changes were made.
+- Remaining: main-app login integration, attachment restore, real-project two-account testing, and validation of the live messages schema before migration.
