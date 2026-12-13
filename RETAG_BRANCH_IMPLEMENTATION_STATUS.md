@@ -57,3 +57,10 @@ This document describes prepared preview work only. It is not a production-readi
 - The SQL has NOT been executed. No live Supabase schema, policies, bucket settings, or user data were changed.
 - The feature is NOT yet functional: encrypted export/import, attachment inclusion, restore UI, stable message identity/deduplication, quotas, and live security tests remain to be implemented.
 - Production `main/index.html` remains unchanged; all work stays on `feature/account-auth-preview`.
+
+
+## Encrypted backup preview implementation
+- Added `backup_preview.html` to the development branch. It supports browser-side AES-256-GCM encryption, PBKDF2-SHA256 key derivation, private Storage upload, per-account backup listing, download, local decryption, and message-history preview.
+- Export is paginated and refuses to create a backup at the prototype's 20,000-message cap rather than silently producing an incomplete archive.
+- The prototype is text-only: attachments are not included. Decrypt currently previews archived messages; it does not insert them into live chats. The login-time optional restore prompt and Settings restore entry are not implemented yet.
+- It depends on the review-only SQL migration `chat_backups_setup.sql`; no live migration, Supabase settings, or user data were changed. Test with two accounts and inspect all effective policies before applying anything.
