@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#170d14">
+<title>Retag Chat — Backup Preview</title>
+<style>
+:root{color-scheme:dark;--bg:#100b0f;--panel:#1b1118;--line:#492236;--text:#f8edf2;--muted:#c5aab6;--wine:#8f2d50;--pink:#e16d9b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,Tahoma,sans-serif}.app{max-width:650px;min-height:100dvh;margin:auto;padding:14px;display:flex;flex-direction:column;gap:12px}.head,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px}.head{display:flex;justify-content:space-between;align-items:center;gap:10px}.brand{font-size:21px;font-weight:bold}.muted,small{color:var(--muted)}h2{font-size:16px;margin:0 0 9px}.field{display:flex;flex-direction:column;gap:7px;margin:11px 0}.field input{width:100%;border:1px solid var(--line);border-radius:11px;padding:12px;background:#120d11;color:var(--text);font-size:14px}.btn{border:0;border-radius:11px;padding:12px 15px;background:var(--wine);color:#fff;font-weight:bold;cursor:pointer}.btn.secondary{background:#35202b;border:1px solid var(--line)}.btn:disabled{opacity:.5;cursor:not-allowed}.row{display:flex;gap:8px;flex-wrap:wrap}.status{padding:11px;border-radius:10px;background:#2a1b24;color:#f4d9e5;font-size:13px;line-height:1.65;white-space:pre-wrap}.status.error{background:#3a1b20;color:#ffd7d7}.status.success{background:#183126;color:#d6ffe7}.backup{padding:11px;border:1px solid var(--line);border-radius:11px;margin:8px 0;display:flex;justify-content:space-between;gap:8px;align-items:center}.backup small{display:block;margin-top:4px}.preview{max-height:270px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#120d11;border-radius:10px;padding:10px;font-size:12px;line-height:1.6}.notice{font-size:12px;line-height:1.7;color:var(--muted)}.hidden{display:none!important}
+</style>
+</head>
+<body>
+<main class="app">
+<header class="head"><div><div class="brand">Retag Chat ♡</div><small>نسخ احتياطي مشفّر — نسخة تجريبية</small></div><button class="btn secondary" id="logout">خروج</button></header>
+<section class="panel"><h2>حالة الحساب</h2><div id="account" class="muted">جارٍ التحقق من تسجيل الدخول…</div></section>
+<section class="panel">
+<h2>إنشاء نسخة احتياطية مشفّرة</h2>
+<p class="notice">اختاري كلمة مرور استعادة قوية واحتفظي بها في مكان آمن. لا يتم إرسالها إلى Supabase. من دونها لن يمكن فتح النسخة. هذه النسخة التجريبية تحفظ الرسائل النصية فقط، ولا تشمل الصور أو الملفات.</p>
+<label class="field">كلمة مرور النسخة الاحتياطية<input id="pass" type="password" autocomplete="new-password" minlength="12" placeholder="12 حرفًا على الأقل"></label>
+<label class="field">تأكيد كلمة المرور<input id="confirm" type="password" autocomplete="new-password" minlength="12" placeholder="اكتبيها مرة أخرى"></label>
+<button class="btn" id="create">إنشاء نسخة احتياطية</button>
+</section>
+<section class="panel">
+<h2>نسخك الاحتياطية</h2>
+<div id="backups" class="muted">جارٍ تحميل القائمة…</div>
+</section>
+<section class="panel hidden" id="previewPanel">
+<h2>معاينة محتوى النسخة</h2>
+<div id="previewInfo" class="muted"></div>
+<pre id="preview" class="preview"></pre>
+<p class="notice">هذه معاينة مفكوكة التشفير فقط. لم يتم إدخال الرسائل إلى المحادثات الحية؛ استعادة المحادثات فعليًا تحتاج آلية قاعدة بيانات آمنة واختبارها أولًا.</p>
+</section>
+<div id="status" class="status">يتم تحميل التطبيق…</div>
+<p class="notice">لا ترفعي كلمة مرور النسخة أو ترسليها لأي شخص. لا تستخدمي كلمة مرور حسابك نفسها.</p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="retag-auth.js"></script>
+<script>
+(() => {
+  "use strict";
+  const $ = id => document.getElementById(id);
+  const client = window.RetagAuth && window.RetagAuth.client;
+  let currentUser = null;
+  let backups = [];
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const setStatus = (message, kind="") => { $("status").textContent=message; $("status").className="status"+(kind?" "+kind:""); };
+  const bytesToB64 = bytes => {
+    let binary=""; for(let i=0;i<bytes.length;i+=0x8000) binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+    return btoa(binary);
+  };
+  const b64ToBytes = value => Uint8Array.from(atob(value), c=>c.charCodeAt(0));
+  async function deriveKey(passphrase,salt){
+    const material=await crypto.subtle.importKey("raw",enc.encode(passphrase),"PBKDF2",false,["deriveKey"]);
+    return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:310000,hash:"SHA-256"},material,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+  }
+  async function encryptBackup(data,passphrase){
+    const salt=crypto.getRandomValues(new Uint8Array(16)), iv=crypto.getRandomValues(new Uint8Array(12));
+    const key=await deriveKey(passphrase,salt);
+    const ciphertext=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,enc.encode(JSON.stringify(data)));
+    return new Blob([JSON.stringify({format:"retag-chat-backup",version:1,kdf:"PBKDF2-SHA256-310000",cipher:"AES-256-GCM",salt:bytesToB64(salt),iv:bytesToB64(iv),ciphertext:bytesToB64(new Uint8Array(ciphertext))})],{type:"application/octet-stream"});
+  }
+  async function decryptBackup(blob,passphrase){
+    if(blob.size>52428800) throw new Error("حجم النسخة أكبر من الحد المسموح.");
+    const envelope=JSON.parse(await blob.text());
+    if(envelope.format!=="retag-chat-backup"||envelope.version!==1) throw new Error("صيغة النسخة غير معروفة.");
+    const key=await deriveKey(passphrase,b64ToBytes(envelope.salt));
+    const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:b64ToBytes(envelope.iv)},key,b64ToBytes(envelope.ciphertext));
+    return JSON.parse(dec.decode(plain));
+  }
+  async function loadBackups(){
+    const {data,error}=await client.from("chat_backups").select("id,storage_path,format_version,encrypted_size_bytes,created_at").eq("user_id",currentUser.id).order("created_at",{ascending:false});
+    if(error) throw error;
+    backups=data||[];
+    $("backups").innerHTML="";
+    if(!backups.length){$("backups").textContent="لا توجد نسخة احتياطية لهذا الحساب.";return;}
+    backups.forEach(item=>{
+      const row=document.createElement("div");row.className="backup";
+      const info=document.createElement("div");const title=document.createElement("strong");title.textContent="نسخة محفوظة";
+      const detail=document.createElement("small");detail.textContent=new Date(item.created_at).toLocaleString("ar-EG")+" • "+Math.ceil(item.encrypted_size_bytes/1024)+" KB";
+      info.append(title,detail);
+      const open=document.createElement("button");open.className="btn secondary";open.textContent="فتح";
+      open.addEventListener("click",()=>openBackup(item));
+      row.append(info,open);$("backups").append(row);
+    });
+  }
+  async function openBackup(item){
+    const pass=prompt("اكتبي كلمة مرور استعادة النسخة. لا تشاركيها مع أي شخص.");
+    if(!pass) return;
+    setStatus("جارٍ تنزيل النسخة وفك تشفيرها على هذا الجهاز…");
+    try{
+      const {data,error}=await client.storage.from("chat-backups").download(item.storage_path);
+      if(error) throw error;
+      const payload=await decryptBackup(data,pass);
+      if(payload.owner_id!==currentUser.id) throw new Error("هذه النسخة لا تخص الحساب الحالي.");
+      if(!Array.isArray(payload.messages)) throw new Error("محتوى النسخة غير مكتمل.");
+      $("previewPanel").classList.remove("hidden");
+      $("previewInfo").textContent="عدد الرسائل المحفوظة: "+payload.messages.length+" — تاريخ النسخة: "+new Date(payload.created_at).toLocaleString("ar-EG");
+      $("preview").textContent=payload.messages.map(m=>{
+        const mine=m.sender_id===currentUser.id?"أنا":"الطرف الآخر";
+        return "["+new Date(m.created_at).toLocaleString("ar-EG")+"] "+mine+": "+(m.content||"");
+      }).join("\n\n")||"النسخة لا تحتوي على رسائل نصية.";
+      setStatus("تم فك التشفير بنجاح. هذه معاينة فقط ولم تتغير محادثاتك الحية.","success");
+    }catch(e){setStatus("تعذر فتح النسخة. تأكدي من كلمة المرور وسلامة الملف. "+(e.message||""),"error");}
+  }
+  async function createBackup(){
+    const pass=$("pass").value, confirm=$("confirm").value;
+    if(pass.length<12){setStatus("استخدمي كلمة مرور من 12 حرفًا على الأقل.","error");return;}
+    if(pass!==confirm){setStatus("كلمتا المرور غير متطابقتين.","error");return;}
+    $("create").disabled=true;
+    try{
+      setStatus("جارٍ جمع الرسائل النصية الخاصة بحسابك…");
+      const {data:messages,error}=await client.from("messages").select("id,sender_id,receiver_id,content,created_at").or("sender_id.eq."+currentUser.id+",receiver_id.eq."+currentUser.id).order("created_at",{ascending:true}).limit(20000);
+      if(error) throw error;
+      if(!messages||!messages.length){setStatus("لا توجد رسائل لحفظها في هذا الحساب. لم يتم إنشاء نسخة فارغة.");return;}
+      const payload={format:"retag-chat-data",version:1,owner_id:currentUser.id,created_at:new Date().toISOString(),messages};
+      setStatus("جارٍ تشفير الرسائل على جهازك…");
+      const blob=await encryptBackup(payload,pass);
+      if(blob.size>52428800) throw new Error("النسخة أكبر من حد التخزين التجريبي 50 ميجابايت.");
+      const id=crypto.randomUUID(), path=currentUser.id+"/"+id+".retagbackup";
+      setStatus("جارٍ رفع الملف المشفّر إلى التخزين الخاص…");
+      const {error:uploadError}=await client.storage.from("chat-backups").upload(path,blob,{contentType:"application/octet-stream",upsert:false});
+      if(uploadError) throw uploadError;
+      const {error:rowError}=await client.from("chat_backups").insert({user_id:currentUser.id,storage_path:path,format_version:1,encrypted_size_bytes:blob.size});
+      if(rowError){
+        await client.storage.from("chat-backups").remove([path]);
+        throw rowError;
+      }
+      $("pass").value="";$("confirm").value="";
+      await loadBackups();
+      setStatus("تم إنشاء النسخة المشفّرة ورفعها. احتفظي بكلمة مرور الاستعادة خارج التطبيق.","success");
+    }catch(e){setStatus("لم تكتمل عملية النسخ الاحتياطي: "+(e.message||"خطأ غير معروف"),"error");}
+    finally{$("create").disabled=false;}
+  }
+  async function init(){
+    if(!client){setStatus("تعذر تحميل إعدادات الحساب. افتحي الصفحة من فرع التطوير بعد تحميل retag-auth.js.","error");return;}
+    const {data,error}=await client.auth.getUser();
+    if(error||!data.user){$("account").textContent="لا يوجد حساب مسجل. سجّلي الدخول أولًا من صفحة الحساب."; $("backups").textContent="سجّلي الدخول لعرض النسخ."; $("create").disabled=true;setStatus("يلزم تسجيل الدخول لاستخدام النسخ الاحتياطي.","error");return;}
+    currentUser=data.user;$("account").textContent="تم تسجيل الدخول: "+(currentUser.email||"حساب Retag Chat");
+    try{await loadBackups();setStatus(backups.length?"توجد نسخة احتياطية لهذا الحساب.":"لا توجد نسخة احتياطية لهذا الحساب.");}
+    catch(e){$("backups").textContent="تعذر تحميل النسخ. تأكدي من تطبيق migration بعد مراجعته.";setStatus("النسخ السحابي غير مفعّل بعد أو أن إعدادات Supabase لم تُطبّق: "+(e.message||""),"error");}
+  }
+  $("create").addEventListener("click",createBackup);
+  $("logout").addEventListener("click",async()=>{if(!client)return;const {error}=await client.auth.signOut();if(error)setStatus(error.message,"error");else location.href="account_preview.html";});
+  init();
+})();
+</script>
+</body>
+</html>
