@@ -25,12 +25,12 @@
 <h2>نسخك الاحتياطية</h2>
 <div id="backups" class="muted">جارٍ تحميل القائمة…</div>
 </section>
-<section class="panel hidden" id="restoreOffer"><h2>وجدنا نسخة احتياطية لحسابك</h2><p class="notice">استعادة اختيارية. لن يتم استبدال رسائلك الحالية؛ الرسائل الموجودة مسبقًا سيتم تخطيها.</p><div class="row"><button class="btn" id="restoreLatest">استعادة النسخة</button><button class="btn secondary" id="notNow">ليس الآن</button></div></section>
+<section class="panel hidden" id="restoreOffer"><h2>وجدنا نسخة احتياطية لحسابك</h2><p class="notice">استعادة اختيارية إلى أرشيف خاص بحسابك. لن يتم تغيير المحادثات الحية.</p><div class="row"><button class="btn" id="restoreLatest">استعادة النسخة</button><button class="btn secondary" id="notNow">ليس الآن</button></div></section>
 <section class="panel hidden" id="previewPanel">
 <h2>معاينة محتوى النسخة</h2>
 <div id="previewInfo" class="muted"></div>
 <pre id="preview" class="preview"></pre>
-<div class="row"><button class="btn hidden" id="restoreNow">استعادة هذه المحادثات</button></div><p class="notice">الاستعادة تضيف الرسائل الناقصة فقط، ولا تحذف أو تعدّل الرسائل الموجودة. يتطلب ذلك تطبيق migration بعد المراجعة الأمنية.</p>
+<div class="row"><button class="btn hidden" id="restoreNow">استعادة إلى أرشيفي</button></div><p class="notice">الأرشفة تحفظ نسخة مستعادة خاصة بك، ولا تضيف رسائل مزيفة إلى المحادثات الحية أو تحذف أو تعدّل الرسائل الموجودة. يتطلب ذلك تطبيق migration بعد المراجعة الأمنية.</p>
 </section>
 <div id="status" class="status">يتم تحميل التطبيق…</div>
 <p class="notice">لا ترفعي كلمة مرور النسخة أو ترسليها لأي شخص. لا تستخدمي كلمة مرور حسابك نفسها.</p>
@@ -119,7 +119,7 @@
       const {data,error}=await client.rpc("retag_restore_chat_backup_messages",{p_messages:rows});
       if(error) throw error;
       const result=Array.isArray(data)?data[0]:data;
-      setStatus("اكتملت الاستعادة. رسائل أُضيفت: "+(result.inserted??0)+" — رسائل كانت موجودة وتم تخطيها: "+(result.already_present??0)+". لم يتم حذف أو تعديل أي رسالة.","success");
+      setStatus("اكتملت إضافة الأرشيف الخاص. رسائل أُرشفت: "+(result.archived??0)+" — رسائل كانت موجودة وتم تخطيها: "+(result.already_present??0)+". لم يتم تغيير المحادثات الحية.","success");
     }catch(e){setStatus("لم تكتمل الاستعادة. تأكدي من تطبيق ومراجعة إعدادات الاستعادة في Supabase أولًا. "+(e.message||""),"error");}
     finally{$("restoreNow").disabled=false;$("restoreLatest").disabled=false;}
   }
