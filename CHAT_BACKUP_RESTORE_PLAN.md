@@ -40,3 +40,13 @@ See `chat_backups_setup.sql`. It is review-only and must not be executed until t
 
 ## Important scope note
 This is not yet a working cloud backup feature. The SQL is a draft; no live database changes or live tests have occurred.
+
+
+## Encrypted backup preview added
+- Added `backup_preview.html` as an isolated browser prototype on the development branch.
+- It checks the signed-in Supabase user, reads that user's messages, encrypts the export in-browser using PBKDF2-SHA256 (310,000 iterations) and AES-256-GCM, then uploads only the encrypted file to the private `chat-backups` bucket and inserts its metadata row.
+- The recovery passphrase is not stored or sent to Supabase. The user must keep it safe; it cannot be recovered if lost.
+- The preview lists only backups belonging to the signed-in account, downloads the selected encrypted object, decrypts locally, and displays a preview.
+- Export uses paged reads and stops rather than silently accepting the 20,000-message prototype cap.
+- Scope limitations: this prototype includes text message rows only, not attachment bytes; opening a backup is a decrypted preview, NOT an import into live conversations. It does not yet implement the automatic optional restore prompt at login or the Settings restore entry.
+- It requires the reviewed `chat_backups_setup.sql` migration and a successful two-account RLS/Storage test before it can work against Supabase. No migration has been executed and no live data/settings were changed.
