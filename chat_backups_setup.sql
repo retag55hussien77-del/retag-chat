@@ -145,8 +145,11 @@ begin
   if v_owner is null then
     raise exception 'Authentication required';
   end if;
-  if jsonb_typeof(p_messages) <> 'array' then
+  if p_messages is null or jsonb_typeof(p_messages) <> 'array' then
     raise exception 'Backup messages must be a JSON array';
+  end if;
+  if pg_column_size(p_messages) > 52428800 then
+    raise exception 'Restore payload exceeds 50 MiB';
   end if;
   if jsonb_array_length(p_messages) > 20000 then
     raise exception 'Restore batch exceeds 20,000 messages';
@@ -160,7 +163,8 @@ begin
        or coalesce(v_item->>'sender_id','') = ''
        or coalesce(v_item->>'receiver_id','') = ''
        or coalesce(v_item->>'created_at','') = ''
-       or coalesce(v_item->>'content','') = '' then
+       or coalesce(v_item->>'content','') = ''
+       or octet_length(coalesce(v_item->>'content','')) > 1048576 then
       raise exception 'Backup contains an invalid or incomplete message';
     end if;
 
