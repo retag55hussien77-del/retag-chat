@@ -55,7 +55,7 @@ This document describes prepared preview work only. It is not a production-readi
 - Added `chat_backups_setup.sql` as a review-only migration draft for per-user encrypted backup metadata and a private `chat-backups` Storage bucket.
 - Added `CHAT_BACKUP_RESTORE_PLAN.md` describing the opt-in restore prompt, no-backup behavior, client-side encryption, idempotent restore requirements, and remaining implementation work.
 - The SQL has NOT been executed. No live Supabase schema, policies, bucket settings, or user data were changed.
-- The feature is NOT yet functional: encrypted export/import, attachment inclusion, restore UI, stable message identity/deduplication, quotas, and live security tests remain to be implemented.
+- The feature is NOT production-functional: an isolated text-only encrypted export/preview and private-archive restore prototype now exist on the development branch. Attachment inclusion, integration into the main app, quotas, retention, and live security tests remain.
 - Production `main/index.html` remains unchanged; all work stays on `feature/account-auth-preview`.
 
 
@@ -67,9 +67,9 @@ This document describes prepared preview work only. It is not a production-readi
 
 
 ## Optional restore flow prototype
-- Updated `backup_preview.html`: if the signed-in account has one or more backup metadata rows, it offers optional restore of the newest backup and a **Not now** action. With no backup row, no restore offer appears. The user can still open older backups from the list.
-- After successful local decryption and owner validation, the user may explicitly call the restore RPC. The UI reports inserted vs already-present messages.
-- Extended `chat_backups_setup.sql` with restore provenance columns, a partial unique index, and a guarded SECURITY DEFINER RPC. It validates that every restored message belongs to a conversation involving the authenticated user and inserts only; stable provenance keys make repeated restore idempotent.
+- Updated `backup_preview.html`: if the signed-in account has one or more backup metadata rows, it offers optional opening of the newest backup and a **Not now** action. With no backup row, no restore offer appears. After decryption and owner validation, the user must separately confirm archiving.
+- The restore RPC writes only to the owner-private `chat_backup_messages` archive and skips duplicate source keys. It does not insert into live `messages`.
+- Extended `chat_backups_setup.sql` with the private archive table and a guarded SECURITY DEFINER RPC. It validates that every archived row belongs to a conversation involving the authenticated user.
 - Important: this is a review-only migration and has NOT been executed. SECURITY DEFINER needs careful independent review against actual schema, function ownership, grants, and every effective policy. No live Supabase changes were made.
 - Remaining: main-app login integration, attachment restore, real-project two-account testing, and validation of the live messages schema before migration.
 
