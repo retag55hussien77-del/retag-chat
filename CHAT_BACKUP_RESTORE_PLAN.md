@@ -55,9 +55,9 @@ This is not yet a working cloud backup feature. The SQL is a draft; no live data
 ## Guarded restore prototype added
 - Added an optional restore offer to `backup_preview.html` only when the signed-in account has at least one backup row. The user can choose to restore the newest backup or dismiss the offer; backup rows remain available for later manual opening.
 - After local decryption and owner check, the user can explicitly start restore. The page calls `retag_restore_chat_backup_messages` and reports inserted vs already-present rows.
-- Added a review-only SQL extension in `chat_backups_setup.sql`: nullable restore provenance columns, a partial unique index, and a narrowly scoped SECURITY DEFINER RPC. The RPC checks authentication, caps batch size, validates each row and verifies the signed-in user is a participant in every restored conversation. It inserts only and uses the provenance key to skip repeated restores; it never updates or deletes existing messages.
+- Added a review-only SQL extension in `chat_backups_setup.sql`: a separate `chat_backup_messages` archive table with an owner-scoped unique source key, owner-only read policy, and a narrowly scoped SECURITY DEFINER RPC. The RPC checks authentication, caps batch size, validates each row and verifies the signed-in user is a participant in every restored conversation. It inserts only into the private archive and skips repeated source keys; it never writes to, updates, or deletes live messages.
 - This RPC is security-sensitive and remains unexecuted. It must be reviewed against the actual live schema, all existing policies, function ownership/grants, and tested with two accounts before any application. No live data/settings were changed.
-- Still missing: integration into the main app login flow, attachment restoration, automated tests against the real project, and confirmation that the deployed messages table accepts the exact column set assumed by the migration.
+- Still missing: integration into the main app login flow, attachment export/archive design, automated tests against the real project, and confirmation that the deployed messages table accepts the exact column set assumed by the migration.
 
 
 ## Security refinement: restore to a private archive
