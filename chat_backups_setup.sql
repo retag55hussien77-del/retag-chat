@@ -42,6 +42,17 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values ('chat-backups', 'chat-backups', false, 52428800, array['application/octet-stream'])
 on conflict (id) do nothing;
 
+do $
+begin
+  if not exists (
+    select 1 from storage.buckets
+    where id = 'chat-backups' and public = false
+      and file_size_limit <= 52428800
+  ) then
+    raise exception 'chat-backups exists with unexpected public/size settings; inspect it manually and stop.';
+  end if;
+end $;
+
 drop policy if exists "Retag users upload own encrypted chat backups" on storage.objects;
 drop policy if exists "Retag users read own encrypted chat backups" on storage.objects;
 drop policy if exists "Retag users delete own encrypted chat backups" on storage.objects;
