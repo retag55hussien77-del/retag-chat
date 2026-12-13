@@ -66,3 +66,19 @@ This is not yet a working cloud backup feature. The SQL is a draft; no live data
 - Repeated restore skips already archived source rows. It does not write to, update, or delete live `public.messages` rows.
 - This is a safe archive restore prototype, not yet a full reintegration of restored history into active chats. Live chat reintegration requires trusted provenance or a separate verified migration strategy.
 - The SQL remains review-only and unexecuted. Audit actual table/column names, function ownership, grants, and all effective policies before applying it.
+
+
+## Attachment backup — next implementation boundary
+
+The current browser prototype is deliberately text-only. Do not label it a complete chat backup while attachments are omitted.
+
+Before adding attachment bytes, the implementation must:
+- Read attachment rows only for messages visible to the signed-in participant, in bounded batches.
+- Download each object through the private Storage SDK; never create public URLs or assume a recipient can download until the effective Storage policies have been audited and tested.
+- Verify each downloaded object's byte size against the attachment metadata and the 10 MiB per-file limit in the current attachment draft.
+- Include the original message/attachment identifiers, media type, byte size, and a SHA-256 digest in the encrypted manifest; encrypt the file bytes together with the manifest before upload.
+- Enforce a conservative total-size cap before encryption/upload. If any attachment is missing, unreadable, oversized, or fails its digest check, clearly mark the backup incomplete and do not call it a complete backup.
+- Keep restored attachment bytes in a separate owner-private archive. Do not recreate active message rows or make an old attachment appear to have been newly sent by the other participant.
+- Make archive writes idempotent using owner-scoped source keys, and test interrupted uploads, duplicate restores, corrupted files, and cross-account access.
+
+The current `message_attachments_setup.sql` is itself a review draft and its Storage policies may not be the complete effective policy set. Attachment backup implementation remains blocked on a full policy/schema audit and a tested archive-storage design. No migration or live Supabase change is authorized by this plan.
