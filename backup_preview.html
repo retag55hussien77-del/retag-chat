@@ -25,7 +25,8 @@
 <h2>نسخك الاحتياطية</h2>
 <div id="backups" class="muted">جارٍ تحميل القائمة…</div>
 </section>
-<section class="panel hidden" id="restoreOffer"><h2>وجدنا نسخة احتياطية لحسابك</h2><p class="notice">استعادة اختيارية. لن يتم استبدال رسائلك الحالية؛ الرسائل الموجودة مسبقًا سيتم تخطيها.</p><div class="row"><button class="btn" id="restoreLatest">استعادة النسخة</button><button class="btn secondary" id="notNow">ليس الآن</button></div></section>\n<section class="panel hidden" id="previewPanel">
+<section class="panel hidden" id="restoreOffer"><h2>وجدنا نسخة احتياطية لحسابك</h2><p class="notice">استعادة اختيارية. لن يتم استبدال رسائلك الحالية؛ الرسائل الموجودة مسبقًا سيتم تخطيها.</p><div class="row"><button class="btn" id="restoreLatest">استعادة النسخة</button><button class="btn secondary" id="notNow">ليس الآن</button></div></section>
+<section class="panel hidden" id="previewPanel">
 <h2>معاينة محتوى النسخة</h2>
 <div id="previewInfo" class="muted"></div>
 <pre id="preview" class="preview"></pre>
@@ -96,6 +97,8 @@
       const payload=await decryptBackup(data,pass);
       if(payload.owner_id!==currentUser.id) throw new Error("هذه النسخة لا تخص الحساب الحالي.");
       if(!Array.isArray(payload.messages)) throw new Error("محتوى النسخة غير مكتمل.");
+      decryptedPayload=payload;
+      $("restoreNow").classList.remove("hidden");
       $("previewPanel").classList.remove("hidden");
       $("previewInfo").textContent="عدد الرسائل المحفوظة: "+payload.messages.length+" — تاريخ النسخة: "+new Date(payload.created_at).toLocaleString("ar-EG");
       $("preview").textContent=payload.messages.map(m=>{
