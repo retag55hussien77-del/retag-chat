@@ -58,3 +58,11 @@ This is not yet a working cloud backup feature. The SQL is a draft; no live data
 - Added a review-only SQL extension in `chat_backups_setup.sql`: nullable restore provenance columns, a partial unique index, and a narrowly scoped SECURITY DEFINER RPC. The RPC checks authentication, caps batch size, validates each row and verifies the signed-in user is a participant in every restored conversation. It inserts only and uses the provenance key to skip repeated restores; it never updates or deletes existing messages.
 - This RPC is security-sensitive and remains unexecuted. It must be reviewed against the actual live schema, all existing policies, function ownership/grants, and tested with two accounts before any application. No live data/settings were changed.
 - Still missing: integration into the main app login flow, attachment restoration, automated tests against the real project, and confirmation that the deployed messages table accepts the exact column set assumed by the migration.
+
+
+## Security refinement: restore to a private archive
+- The first draft idea of inserting client-provided restored rows directly into live `messages` was rejected: an encrypted client backup cannot independently prove the other participant authored each row, so that design could enable message impersonation.
+- The migration now creates `public.chat_backup_messages`, a private per-account archive with owner-only read access and a stable unique source key. The restore RPC validates that each row involves the signed-in account and inserts into this archive only.
+- Repeated restore skips already archived source rows. It does not write to, update, or delete live `public.messages` rows.
+- This is a safe archive restore prototype, not yet a full reintegration of restored history into active chats. Live chat reintegration requires trusted provenance or a separate verified migration strategy.
+- The SQL remains review-only and unexecuted. Audit actual table/column names, function ownership, grants, and all effective policies before applying it.
