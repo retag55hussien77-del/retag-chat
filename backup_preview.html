@@ -111,9 +111,16 @@
     $("create").disabled=true;
     try{
       setStatus("جارٍ جمع الرسائل النصية الخاصة بحسابك…");
-      const {data:messages,error}=await client.from("messages").select("id,sender_id,receiver_id,content,created_at").or("sender_id.eq."+currentUser.id+",receiver_id.eq."+currentUser.id).order("created_at",{ascending:true}).limit(20000);
-      if(error) throw error;
-      if(!messages||!messages.length){setStatus("لا توجد رسائل لحفظها في هذا الحساب. لم يتم إنشاء نسخة فارغة.");return;}
+      const messages=[];
+      const pageSize=500;
+      for(let from=0;from<20000;from+=pageSize){
+        const {data:page,error}=await client.from("messages").select("id,sender_id,receiver_id,content,created_at").or("sender_id.eq."+currentUser.id+",receiver_id.eq."+currentUser.id).order("created_at",{ascending:true}).range(from,from+pageSize-1);
+        if(error) throw error;
+        messages.push(...(page||[]));
+        if(!page||page.length<pageSize) break;
+      }
+      if(messages.length===20000) throw new Error("وصلت الرسائل إلى الحد التجريبي 20,000. لم ننشئ نسخة قد تكون ناقصة.");
+      if(!messages.length){setStatus("لا توجد رسائل لحفظها في هذا الحساب. لم يتم إنشاء نسخة فارغة.");return;}
       const payload={format:"retag-chat-data",version:1,owner_id:currentUser.id,created_at:new Date().toISOString(),messages};
       setStatus("جارٍ تشفير الرسائل على جهازك…");
       const blob=await encryptBackup(payload,pass);
