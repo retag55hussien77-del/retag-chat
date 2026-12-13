@@ -50,3 +50,10 @@ This document describes prepared preview work only. It is not a production-readi
 - Key unresolved items: broad profile SELECT, sender-only message INSERT check, unrestricted sender UPDATE, and recipient access for private image objects.
 - Preferred image draft is `message_attachments_setup.sql`; `message_images_setup.sql` is an alternative and must not be combined with it.
 - No SQL or live Supabase changes were made; `main/index.html` remains untouched.
+
+## Encrypted chat backup and optional restore (design draft)
+- Added `chat_backups_setup.sql` as a review-only migration draft for per-user encrypted backup metadata and a private `chat-backups` Storage bucket.
+- Added `CHAT_BACKUP_RESTORE_PLAN.md` describing the opt-in restore prompt, no-backup behavior, client-side encryption, idempotent restore requirements, and remaining implementation work.
+- The SQL has NOT been executed. No live Supabase schema, policies, bucket settings, or user data were changed.
+- The feature is NOT yet functional: encrypted export/import, attachment inclusion, restore UI, stable message identity/deduplication, quotas, and live security tests remain to be implemented.
+- Production `main/index.html` remains unchanged; all work stays on `feature/account-auth-preview`.
