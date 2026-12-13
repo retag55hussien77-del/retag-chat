@@ -25,11 +25,11 @@
 <h2>نسخك الاحتياطية</h2>
 <div id="backups" class="muted">جارٍ تحميل القائمة…</div>
 </section>
-<section class="panel hidden" id="previewPanel">
+<section class="panel hidden" id="restoreOffer"><h2>وجدنا نسخة احتياطية لحسابك</h2><p class="notice">استعادة اختيارية. لن يتم استبدال رسائلك الحالية؛ الرسائل الموجودة مسبقًا سيتم تخطيها.</p><div class="row"><button class="btn" id="restoreLatest">استعادة النسخة</button><button class="btn secondary" id="notNow">ليس الآن</button></div></section>\n<section class="panel hidden" id="previewPanel">
 <h2>معاينة محتوى النسخة</h2>
 <div id="previewInfo" class="muted"></div>
 <pre id="preview" class="preview"></pre>
-<p class="notice">هذه معاينة مفكوكة التشفير فقط. لم يتم إدخال الرسائل إلى المحادثات الحية؛ استعادة المحادثات فعليًا تحتاج آلية قاعدة بيانات آمنة واختبارها أولًا.</p>
+<div class="row"><button class="btn hidden" id="restoreNow">استعادة هذه المحادثات</button></div><p class="notice">الاستعادة تضيف الرسائل الناقصة فقط، ولا تحذف أو تعدّل الرسائل الموجودة. يتطلب ذلك تطبيق migration بعد المراجعة الأمنية.</p>
 </section>
 <div id="status" class="status">يتم تحميل التطبيق…</div>
 <p class="notice">لا ترفعي كلمة مرور النسخة أو ترسليها لأي شخص. لا تستخدمي كلمة مرور حسابك نفسها.</p>
@@ -85,7 +85,7 @@
       row.append(info,open);$("backups").append(row);
     });
   }
-  async function openBackup(item){
+  let decryptedPayload = null;\n  async function openBackup(item){
     const pass=prompt("اكتبي كلمة مرور استعادة النسخة. لا تشاركيها مع أي شخص.");
     if(!pass) return;
     setStatus("جارٍ تنزيل النسخة وفك تشفيرها على هذا الجهاز…");
@@ -104,7 +104,7 @@
       setStatus("تم فك التشفير بنجاح. هذه معاينة فقط ولم تتغير محادثاتك الحية.","success");
     }catch(e){setStatus("تعذر فتح النسخة. تأكدي من كلمة المرور وسلامة الملف. "+(e.message||""),"error");}
   }
-  async function createBackup(){
+  async function restoreDecryptedBackup(){\n    if(!decryptedPayload||!Array.isArray(decryptedPayload.messages)){setStatus("افتحي نسخة احتياطية أولًا.","error");return;}\n    if(decryptedPayload.owner_id!==currentUser.id){setStatus("هذه النسخة لا تخص الحساب الحالي.","error");return;}\n    if(decryptedPayload.messages.length>20000){setStatus("النسخة أكبر من الحد التجريبي للاستعادة.","error");return;}\n    $("restoreNow").disabled=true; $("restoreLatest").disabled=true;\n    try{\n      setStatus("جارٍ التحقق من الرسائل وإضافة الرسائل غير الموجودة فقط…");\n      const rows=decryptedPayload.messages.map(m=>({id:String(m.id),sender_id:m.sender_id,receiver_id:m.receiver_id,content:m.content,created_at:m.created_at}));\n      const {data,error}=await client.rpc("retag_restore_chat_backup_messages",{p_messages:rows});\n      if(error) throw error;\n      const result=Array.isArray(data)?data[0]:data;\n      setStatus("اكتملت الاستعادة. رسائل أُضيفت: "+(result.inserted??0)+" — رسائل كانت موجودة وتم تخطيها: "+(result.already_present??0)+". لم يتم حذف أو تعديل أي رسالة.","success");\n    }catch(e){setStatus("لم تكتمل الاستعادة. تأكدي من تطبيق ومراجعة إعدادات الاستعادة في Supabase أولًا. "+(e.message||""),"error");}\n    finally{$("restoreNow").disabled=false;$("restoreLatest").disabled=false;}\n  }\n  async function createBackup(){
     const pass=$("pass").value, confirm=$("confirm").value;
     if(pass.length<12){setStatus("استخدمي كلمة مرور من 12 حرفًا على الأقل.","error");return;}
     if(pass!==confirm){setStatus("كلمتا المرور غير متطابقتين.","error");return;}
@@ -145,10 +145,10 @@
     const {data,error}=await client.auth.getUser();
     if(error||!data.user){$("account").textContent="لا يوجد حساب مسجل. سجّلي الدخول أولًا من صفحة الحساب."; $("backups").textContent="سجّلي الدخول لعرض النسخ."; $("create").disabled=true;setStatus("يلزم تسجيل الدخول لاستخدام النسخ الاحتياطي.","error");return;}
     currentUser=data.user;$("account").textContent="تم تسجيل الدخول: "+(currentUser.email||"حساب Retag Chat");
-    try{await loadBackups();setStatus(backups.length?"توجد نسخة احتياطية لهذا الحساب.":"لا توجد نسخة احتياطية لهذا الحساب.");}
+    try{await loadBackups();if(backups.length){$("restoreOffer").classList.remove("hidden");setStatus("توجد نسخة احتياطية لهذا الحساب. الاستعادة اختيارية.");}else{setStatus("لا توجد نسخة احتياطية لهذا الحساب.");}}
     catch(e){$("backups").textContent="تعذر تحميل النسخ. تأكدي من تطبيق migration بعد مراجعته.";setStatus("النسخ السحابي غير مفعّل بعد أو أن إعدادات Supabase لم تُطبّق: "+(e.message||""),"error");}
   }
-  $("create").addEventListener("click",createBackup);
+  $("create").addEventListener("click",createBackup);\n  $("restoreNow").addEventListener("click",restoreDecryptedBackup);\n  $("restoreLatest").addEventListener("click",()=>{if(backups[0])openBackup(backups[0]);});\n  $("notNow").addEventListener("click",()=>{$("restoreOffer").classList.add("hidden");setStatus("تمام، لم يتم استعادة أي شيء. يمكنك فتح النسخة لاحقًا من القائمة.");});
   $("logout").addEventListener("click",async()=>{if(!client)return;const {error}=await client.auth.signOut();if(error)setStatus(error.message,"error");else location.href="account_preview.html";});
   init();
 })();
