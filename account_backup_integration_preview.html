@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#170d14"><title>Retag Chat — الحساب والنسخ الاحتياطي</title>
+<style>
+:root{color-scheme:dark;--bg:#100b0f;--panel:#1b1118;--line:#492236;--text:#f8edf2;--muted:#c5aab6;--wine:#8f2d50;--pink:#e16d9b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#321321,#100b0f 55%);color:var(--text);font-family:Arial,Tahoma,sans-serif;min-height:100vh;padding:18px}.wrap{max-width:480px;margin:auto;display:grid;gap:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:17px;padding:17px}.brand{text-align:center;padding:10px}.brand strong{font-size:25px}.muted,.hint{color:var(--muted);font-size:13px;line-height:1.7}.tabs,.actions{display:flex;gap:8px}.tabs button,.btn{flex:1;border:1px solid var(--line);border-radius:12px;padding:12px;background:#2a1822;color:var(--text);font-weight:bold}.tabs button.active,.btn.primary{background:var(--wine);color:#fff}.field{display:block;margin:12px 0}.field input{display:block;width:100%;padding:13px;margin-top:7px;border:1px solid var(--line);border-radius:11px;background:#100b0f;color:var(--text)}.btn{cursor:pointer}.btn:disabled{opacity:.5}.status{display:none;padding:12px;border-radius:11px;background:#2a1b24;line-height:1.7;font-size:13px}.status.show{display:block}.status.error{background:#3a1b20}.status.ok{background:#183126}.hidden{display:none!important}h2{font-size:17px;margin:0 0 8px}.section{display:grid;gap:10px}.small{font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body><main class="wrap">
+<header class="brand"><strong>𝓡𝓮𝓽𝓪𝓰𝓒𝓱𝓪𝓽 ♡</strong><div class="muted">تسجيل الدخول والنسخ الاحتياطي — معاينة تطوير</div></header>
+<section class="panel" id="authPanel">
+<div class="tabs"><button id="loginTab" class="active" type="button">تسجيل الدخول</button><button id="signupTab" type="button">إنشاء حساب</button></div>
+<form id="authForm">
+<label class="field hidden" id="nameWrap">الاسم الظاهر<input id="displayName" maxlength="40" autocomplete="name"></label>
+<label class="field">البريد الإلكتروني<input id="email" type="email" required autocomplete="email" placeholder="name@example.com"></label>
+<label class="field">كلمة المرور<input id="password" type="password" minlength="8" required autocomplete="current-password"></label>
+<button class="btn primary" id="submitBtn" type="submit">تسجيل الدخول</button>
+</form>
+<div id="status" class="status" role="status" aria-live="polite"></div>
+</section>
+<section class="panel hidden" id="restoreOffer">
+<h2>وجدنا نسخة احتياطية لحسابك ☁️</h2>
+<p class="hint">تحبي تفتحي النسخة دلوقتي؟ الاستعادة اختيارية. تقدري تختاري «ليس الآن» وتكملي للتطبيق.</p>
+<div class="actions"><button class="btn primary" id="openRestore" type="button">فتح النسخة</button><button class="btn" id="notNow" type="button">ليس الآن</button></div>
+</section>
+<section class="panel hidden" id="signedIn">
+<h2>الحساب</h2><div class="muted" id="accountInfo"></div>
+<div class="section" style="margin-top:12px">
+<button class="btn primary" id="goApp" type="button">دخول إلى Retag Chat</button>
+<button class="btn" id="settingsBackup" type="button">الإعدادات: النسخ الاحتياطي والاستعادة</button>
+<button class="btn" id="logout" type="button">تسجيل الخروج</button>
+</div>
+</section>
+<section class="panel">
+<h2>ملاحظة عن النسخ الاحتياطي</h2>
+<p class="hint">لو الحساب مفيهوش نسخة محفوظة، مش هيظهر سؤال الاستعادة. النسخة التجريبية الحالية تحفظ الرسائل النصية فقط، والاستعادة تحفظها في أرشيف خاص ولا تغيّر المحادثات الحية. يلزم إعداد Supabase واختبار حسابين قبل التشغيل الفعلي.</p>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./retag-auth.js"></script>
+<script>
+(() => {
+"use strict";
+const $=id=>document.getElementById(id);
+const client=window.RetagAuth.client;
+let mode="login", signedUser=null;
+function message(text,type=""){const el=$("status");el.textContent=text;el.className="status show "+type;}
+function setMode(next){mode=next;$("loginTab").classList.toggle("active",mode==="login");$("signupTab").classList.toggle("active",mode==="signup");$("nameWrap").classList.toggle("hidden",mode!=="signup");$("submitBtn").textContent=mode==="login"?"تسجيل الدخول":"إنشاء الحساب";}
+function showUser(user){signedUser=user;$("signedIn").classList.toggle("hidden",!user);if(user)$("accountInfo").textContent="تم تسجيل الدخول: "+(user.email||"حساب Retag Chat");}
+async function checkBackup(user){
+  $("restoreOffer").classList.add("hidden");
+  try{
+    const {data,error}=await client.from("chat_backups").select("id").eq("user_id",user.id).limit(1);
+    if(error) return;
+    if(Array.isArray(data)&&data.length>0)$("restoreOffer").classList.remove("hidden");
+  }catch(_){/* A missing/unconfigured backup feature must never block login. */}
+}
+async function afterLogin(user){
+  showUser(user);
+  message("تم تسجيل الدخول بنجاح.","ok");
+  await checkBackup(user);
+}
+$("loginTab").addEventListener("click",()=>setMode("login"));
+$("signupTab").addEventListener("click",()=>setMode("signup"));
+$("authForm").addEventListener("submit",async e=>{
+  e.preventDefault();const btn=$("submitBtn");btn.disabled=true;
+  try{
+    if(mode==="signup"){
+      const name=$("displayName").value.trim();if(!name)throw new Error("اكتبي الاسم الظاهر.");
+      const {data,error}=await window.RetagAuth.signUp($("email").value,$("password").value,name);
+      if(error)throw error;
+      if(data.session&&data.user)await afterLogin(data.user);
+      else message("تم إرسال طلب إنشاء الحساب. أكدي بريدك الإلكتروني ثم سجّلي الدخول.","ok");
+    }else{
+      const {data,error}=await window.RetagAuth.signIn($("email").value,$("password").value);
+      if(error)throw error;await afterLogin(data.user);
+    }
+  }catch(err){message(err.message||"تعذر تسجيل الدخول. راجعي البيانات.","error");}
+  finally{btn.disabled=false;setMode(mode);}
+});
+$("openRestore").addEventListener("click",()=>location.href="./backup_preview.html");
+$("settingsBackup").addEventListener("click",()=>location.href="./backup_preview.html");
+$("goApp").addEventListener("click",()=>location.href="./index.html");
+$("notNow").addEventListener("click",()=>{$("restoreOffer").classList.add("hidden");message("تمام، تقدري تفتحي النسخة لاحقًا من الإعدادات.");});
+$("logout").addEventListener("click",async()=>{const {error}=await window.RetagAuth.signOut();if(error)message(error.message,"error");else{showUser(null);$("restoreOffer").classList.add("hidden");message("تم تسجيل الخروج.");}});
+window.RetagAuth.getSession().then(({data})=>{const user=data?.session?.user;if(user){showUser(user);checkBackup(user);}});
+})();
+</script></body></html>
