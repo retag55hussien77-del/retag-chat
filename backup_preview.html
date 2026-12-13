@@ -85,7 +85,8 @@
       row.append(info,open);$("backups").append(row);
     });
   }
-  let decryptedPayload = null;\n  async function openBackup(item){
+  let decryptedPayload = null;
+  async function openBackup(item){
     const pass=prompt("اكتبي كلمة مرور استعادة النسخة. لا تشاركيها مع أي شخص.");
     if(!pass) return;
     setStatus("جارٍ تنزيل النسخة وفك تشفيرها على هذا الجهاز…");
@@ -104,7 +105,22 @@
       setStatus("تم فك التشفير بنجاح. هذه معاينة فقط ولم تتغير محادثاتك الحية.","success");
     }catch(e){setStatus("تعذر فتح النسخة. تأكدي من كلمة المرور وسلامة الملف. "+(e.message||""),"error");}
   }
-  async function restoreDecryptedBackup(){\n    if(!decryptedPayload||!Array.isArray(decryptedPayload.messages)){setStatus("افتحي نسخة احتياطية أولًا.","error");return;}\n    if(decryptedPayload.owner_id!==currentUser.id){setStatus("هذه النسخة لا تخص الحساب الحالي.","error");return;}\n    if(decryptedPayload.messages.length>20000){setStatus("النسخة أكبر من الحد التجريبي للاستعادة.","error");return;}\n    $("restoreNow").disabled=true; $("restoreLatest").disabled=true;\n    try{\n      setStatus("جارٍ التحقق من الرسائل وإضافة الرسائل غير الموجودة فقط…");\n      const rows=decryptedPayload.messages.map(m=>({id:String(m.id),sender_id:m.sender_id,receiver_id:m.receiver_id,content:m.content,created_at:m.created_at}));\n      const {data,error}=await client.rpc("retag_restore_chat_backup_messages",{p_messages:rows});\n      if(error) throw error;\n      const result=Array.isArray(data)?data[0]:data;\n      setStatus("اكتملت الاستعادة. رسائل أُضيفت: "+(result.inserted??0)+" — رسائل كانت موجودة وتم تخطيها: "+(result.already_present??0)+". لم يتم حذف أو تعديل أي رسالة.","success");\n    }catch(e){setStatus("لم تكتمل الاستعادة. تأكدي من تطبيق ومراجعة إعدادات الاستعادة في Supabase أولًا. "+(e.message||""),"error");}\n    finally{$("restoreNow").disabled=false;$("restoreLatest").disabled=false;}\n  }\n  async function createBackup(){
+  async function restoreDecryptedBackup(){
+    if(!decryptedPayload||!Array.isArray(decryptedPayload.messages)){setStatus("افتحي نسخة احتياطية أولًا.","error");return;}
+    if(decryptedPayload.owner_id!==currentUser.id){setStatus("هذه النسخة لا تخص الحساب الحالي.","error");return;}
+    if(decryptedPayload.messages.length>20000){setStatus("النسخة أكبر من الحد التجريبي للاستعادة.","error");return;}
+    $("restoreNow").disabled=true; $("restoreLatest").disabled=true;
+    try{
+      setStatus("جارٍ التحقق من الرسائل وإضافة الرسائل غير الموجودة فقط…");
+      const rows=decryptedPayload.messages.map(m=>({id:String(m.id),sender_id:m.sender_id,receiver_id:m.receiver_id,content:m.content,created_at:m.created_at}));
+      const {data,error}=await client.rpc("retag_restore_chat_backup_messages",{p_messages:rows});
+      if(error) throw error;
+      const result=Array.isArray(data)?data[0]:data;
+      setStatus("اكتملت الاستعادة. رسائل أُضيفت: "+(result.inserted??0)+" — رسائل كانت موجودة وتم تخطيها: "+(result.already_present??0)+". لم يتم حذف أو تعديل أي رسالة.","success");
+    }catch(e){setStatus("لم تكتمل الاستعادة. تأكدي من تطبيق ومراجعة إعدادات الاستعادة في Supabase أولًا. "+(e.message||""),"error");}
+    finally{$("restoreNow").disabled=false;$("restoreLatest").disabled=false;}
+  }
+  async function createBackup(){
     const pass=$("pass").value, confirm=$("confirm").value;
     if(pass.length<12){setStatus("استخدمي كلمة مرور من 12 حرفًا على الأقل.","error");return;}
     if(pass!==confirm){setStatus("كلمتا المرور غير متطابقتين.","error");return;}
@@ -148,7 +164,10 @@
     try{await loadBackups();if(backups.length){$("restoreOffer").classList.remove("hidden");setStatus("توجد نسخة احتياطية لهذا الحساب. الاستعادة اختيارية.");}else{setStatus("لا توجد نسخة احتياطية لهذا الحساب.");}}
     catch(e){$("backups").textContent="تعذر تحميل النسخ. تأكدي من تطبيق migration بعد مراجعته.";setStatus("النسخ السحابي غير مفعّل بعد أو أن إعدادات Supabase لم تُطبّق: "+(e.message||""),"error");}
   }
-  $("create").addEventListener("click",createBackup);\n  $("restoreNow").addEventListener("click",restoreDecryptedBackup);\n  $("restoreLatest").addEventListener("click",()=>{if(backups[0])openBackup(backups[0]);});\n  $("notNow").addEventListener("click",()=>{$("restoreOffer").classList.add("hidden");setStatus("تمام، لم يتم استعادة أي شيء. يمكنك فتح النسخة لاحقًا من القائمة.");});
+  $("create").addEventListener("click",createBackup);
+  $("restoreNow").addEventListener("click",restoreDecryptedBackup);
+  $("restoreLatest").addEventListener("click",()=>{if(backups[0])openBackup(backups[0]);});
+  $("notNow").addEventListener("click",()=>{$("restoreOffer").classList.add("hidden");setStatus("تمام، لم يتم استعادة أي شيء. يمكنك فتح النسخة لاحقًا من القائمة.");});
   $("logout").addEventListener("click",async()=>{if(!client)return;const {error}=await client.auth.signOut();if(error)setStatus(error.message,"error");else location.href="account_preview.html";});
   init();
 })();
