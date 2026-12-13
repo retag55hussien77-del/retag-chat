@@ -72,3 +72,10 @@ This document describes prepared preview work only. It is not a production-readi
 - Extended `chat_backups_setup.sql` with restore provenance columns, a partial unique index, and a guarded SECURITY DEFINER RPC. It validates that every restored message belongs to a conversation involving the authenticated user and inserts only; stable provenance keys make repeated restore idempotent.
 - Important: this is a review-only migration and has NOT been executed. SECURITY DEFINER needs careful independent review against actual schema, function ownership, grants, and every effective policy. No live Supabase changes were made.
 - Remaining: main-app login integration, attachment restore, real-project two-account testing, and validation of the live messages schema before migration.
+
+
+## Restore security refinement
+- Directly reinserting client-supplied backup rows into live `messages` was rejected because a client backup cannot independently prove the other participant authored those rows; doing so could enable impersonation.
+- Restore now targets a separate per-account `chat_backup_messages` archive table with owner-only read policy and a stable unique source key. The RPC checks the signed-in user is a participant in every row and inserts only into the private archive.
+- Repeated restores skip rows already archived. Live messages are never updated or deleted, and no archived row is presented as a new live message.
+- This is an archive restore prototype, not yet restoration into active chat threads. The SQL is still review-only and unexecuted; actual schema, function ownership/grants, and all policies require audit before applying.
